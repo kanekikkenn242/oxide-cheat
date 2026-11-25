@@ -82,18 +82,18 @@
             // corner ticks
             CGFloat t = fmin(10.0, w * 0.3);
             CGContextSetLineWidth(ctx, 2.4);
-            CGContextMoveToPoint(ctx, box.minX, box.minY + t);
-            CGContextAddLineToPoint(ctx, box.minX, box.minY);
-            CGContextAddLineToPoint(ctx, box.minX + t, box.minY);
-            CGContextMoveToPoint(ctx, box.maxX - t, box.minY);
-            CGContextAddLineToPoint(ctx, box.maxX, box.minY);
-            CGContextAddLineToPoint(ctx, box.maxX, box.minY + t);
-            CGContextMoveToPoint(ctx, box.minX, box.maxY - t);
-            CGContextAddLineToPoint(ctx, box.minX, box.maxY);
-            CGContextAddLineToPoint(ctx, box.minX + t, box.maxY);
-            CGContextMoveToPoint(ctx, box.maxX - t, box.maxY);
-            CGContextAddLineToPoint(ctx, box.maxX, box.maxY);
-            CGContextAddLineToPoint(ctx, box.maxX, box.maxY - t);
+            CGContextMoveToPoint(ctx, CGRectGetMinX(box), CGRectGetMinY(box) + t);
+            CGContextAddLineToPoint(ctx, CGRectGetMinX(box), CGRectGetMinY(box));
+            CGContextAddLineToPoint(ctx, CGRectGetMinX(box) + t, CGRectGetMinY(box));
+            CGContextMoveToPoint(ctx, CGRectGetMaxX(box) - t, CGRectGetMinY(box));
+            CGContextAddLineToPoint(ctx, CGRectGetMaxX(box), CGRectGetMinY(box));
+            CGContextAddLineToPoint(ctx, CGRectGetMaxX(box), CGRectGetMinY(box) + t);
+            CGContextMoveToPoint(ctx, CGRectGetMinX(box), CGRectGetMaxY(box) - t);
+            CGContextAddLineToPoint(ctx, CGRectGetMinX(box), CGRectGetMaxY(box));
+            CGContextAddLineToPoint(ctx, CGRectGetMinX(box) + t, CGRectGetMaxY(box));
+            CGContextMoveToPoint(ctx, CGRectGetMaxX(box) - t, CGRectGetMaxY(box));
+            CGContextAddLineToPoint(ctx, CGRectGetMaxX(box), CGRectGetMaxY(box));
+            CGContextAddLineToPoint(ctx, CGRectGetMaxX(box), CGRectGetMaxY(box) - t);
             CGContextStrokePath(ctx);
         }
 
@@ -101,14 +101,14 @@
             CGContextSetStrokeColorWithColor(ctx, line_color.CGColor);
             CGContextSetLineWidth(ctx, 1.0);
             CGContextMoveToPoint(ctx, b.size.width * 0.5, b.size.height);
-            CGContextAddLineToPoint(ctx, box.midX, box.maxY);
+            CGContextAddLineToPoint(ctx, CGRectGetMidX(box), CGRectGetMaxY(box));
             CGContextStrokePath(ctx);
         }
 
         if (g_settings.esp_health && v.has_health) {
             CGFloat bar_w = 3.0, pad = 5.0;
             CGFloat bh = box.size.height;
-            CGRect bg = CGRectMake(box.minX - pad - bar_w, box.minY, bar_w, bh);
+            CGRect bg = CGRectMake(CGRectGetMinX(box) - pad - bar_w, CGRectGetMinY(box), bar_w, bh);
             CGContextSetFillColorWithColor(ctx, [UIColor colorWithWhite:0.0 alpha:0.45].CGColor);
             CGContextFillRect(ctx, bg);
 
@@ -117,14 +117,14 @@
                                           green:f * 0.85 + 0.10
                                            blue:0.20
                                           alpha:0.95];
-            CGRect fg = CGRectMake(bg.minX, box.maxY - bh * f, bar_w, bh * f);
+            CGRect fg = CGRectMake(CGRectGetMinX(bg), CGRectGetMaxY(box) - bh * f, bar_w, bh * f);
             CGContextSetFillColorWithColor(ctx, hp.CGColor);
             CGContextFillRect(ctx, fg);
         }
 
         if (g_settings.esp_distance) {
             NSString* label = [NSString stringWithFormat:@"%.0fm", v.distance];
-            CGPoint p = CGPointMake(box.maxX + 5.0, box.minY + 1.0);
+            CGPoint p = CGPointMake(CGRectGetMaxX(box) + 5.0, CGRectGetMinY(box) + 1.0);
             [label drawAtPoint:p withAttributes:text_attrs];
         }
     }

@@ -45,6 +45,8 @@ jobs:
           brew install ldid xz || true
 
       - name: toolchain (theos)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos -o /tmp/install-theos

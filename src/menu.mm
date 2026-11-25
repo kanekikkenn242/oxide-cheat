@@ -205,7 +205,7 @@ typedef NS_ENUM(NSInteger, OCDTag) {
     [row addSubview:l];
     [row addSubview:val];
     [row addSubview:s];
-    for (UIView* v : row.subviews) v.translatesAutoresizingMaskIntoConstraints = NO;
+    for (UIView* v in row.subviews) v.translatesAutoresizingMaskIntoConstraints = NO;
 
     [NSLayoutConstraint activateConstraints:@[
         [row.heightAnchor constraintEqualToConstant:50],

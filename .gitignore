@@ -1,0 +1,10 @@
+.theos/
+packages/
+dist/
+vendor/dobby/
+vendor/lib/
+*.ipa
+*.dylib
+*.deb
+__pycache__/
+input/game.ipa

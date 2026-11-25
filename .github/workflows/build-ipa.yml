@@ -1,0 +1,112 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "URL do .ipa decifrado da sua cópia (deixe vazio para usar o secret IPA_URL)"
+        required: false
+        type: string
+  push:
+    branches: [main, master]
+    paths:
+      - "src/**"
+      - "tools/**"
+      - "scripts/**"
+      - "Makefile"
+      - ".github/workflows/build-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    env:
+      IPA_URL: ${{ github.event.inputs.ipa_url || secrets.IPA_URL }}
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: toolchain (theos + ios sdk)
+        run: |
+          set -euo pipefail
+          brew install ldid xz >/dev/null 2>&1 || true
+          git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          curl -L --fail -o /tmp/sdks.tar.gz https://github.com/theos/sdks/archive/master.tar.gz
+          tar -xzf /tmp/sdks.tar.gz -C /tmp
+          mkdir -p "$HOME/theos/sdks"
+          cp -R /tmp/sdks-master/*.sdk "$HOME/theos/sdks/"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: dobby (optional)
+        run: |
+          set -uo pipefail
+          mkdir -p vendor/include vendor/lib
+          if git clone --depth 1 https://github.com/jmpews/Dobby.git vendor/dobby 2>/dev/null \
+             && cmake -S vendor/dobby -B vendor/dobby/build \
+                  -DCMAKE_SYSTEM_NAME=iOS \
+                  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                  -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+                  -DCMAKE_BUILD_TYPE=Release >/dev/null \
+             && cmake --build vendor/dobby/build --config Release -j 4 >/dev/null; then
+            lib="$(find vendor/dobby/build -name 'libdobby*.a' | head -n1)"
+            if [ -n "$lib" ]; then
+              cp "$lib" vendor/lib/libdobby.a
+              cp vendor/dobby/include/dobby.h vendor/include/dobby.h
+              echo "DOBBY=1" >> "$GITHUB_ENV"
+            fi
+          fi
+          if [ ! -f vendor/lib/libdobby.a ]; then
+            echo "DOBBY=0" >> "$GITHUB_ENV"
+            echo "[i] dobby unavailable -- building polling-only variant"
+          fi
+
+      - name: build dylib
+        run: |
+          set -euo pipefail
+          if [ "${DOBBY:-0}" != "1" ]; then
+            sed -i '' 's/ -DOCD_HAVE_DOBBY=1//; s/ -Lvendor\/lib -ldobby//' Makefile
+          fi
+          bash scripts/build.sh
+          if command -v ldid >/dev/null 2>&1; then
+            ldid -S dist/OxideCheat.dylib || true
+          fi
+
+      - name: upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: OxideCheat-dylib
+          path: dist/OxideCheat.dylib
+          if-no-files-found: error
+
+      - name: fetch ipa
+        id: ipa
+        run: |
+          set -euo pipefail
+          if [ -n "${IPA_URL:-}" ]; then
+            curl -L --fail --retry 3 -o input.ipa "$IPA_URL"
+          elif [ -f input/game.ipa ]; then
+            cp input/game.ipa input.ipa
+          else
+            echo "no ipa -- dylib-only build"
+            exit 0
+          fi
+          echo "found=1" >> "$GITHUB_OUTPUT"
+
+      - name: inject
+        if: steps.ipa.outputs.found == '1'
+        run: |
+          set -euo pipefail
+          python3 tools/inject_ipa.py input.ipa dist/OxideCheat.dylib -o dist/OxideCheat.ipa
+          ls -lh dist/
+
+      - name: upload ipa
+        if: steps.ipa.outputs.found == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OxideCheat-ipa
+          path: dist/OxideCheat.ipa
+          if-no-files-found: error

@@ -70,7 +70,7 @@ jobs:
                   -DCMAKE_OSX_ARCHITECTURES=arm64 \
                   -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
                   -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 \
-             && cmake --build vendor/dobby/build --config Release -j"$(sysctl -n hw.ncpu)" >/dev/null 2>&1; then
+             && cmake --build vendor/dobby/build --config Release --target dobby_static -j"$(sysctl -n hw.ncpu)" >/dev/null 2>&1; then
             lib="$(find vendor/dobby/build -name 'libdobby*.a' | head -n1)"
             if [ -n "$lib" ]; then
               cp "$lib" vendor/lib/libdobby.a
@@ -104,7 +104,7 @@ jobs:
                  -DCMAKE_OSX_SYSROOT="$SDK" \
                  -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
                  -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 \
-               && cmake --build vendor/dobby/build --config Release -j"$(nproc)" >/dev/null 2>&1; then
+               && cmake --build vendor/dobby/build --config Release --target dobby_static -j"$(nproc)" >/dev/null 2>&1; then
               lib="$(find vendor/dobby/build -name 'libdobby*.a' | head -n1)"
               if [ -n "$lib" ]; then
                 cp "$lib" vendor/lib/libdobby.a

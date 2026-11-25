@@ -54,9 +54,10 @@ O workflow `.github/workflows/build-ipa.yml` faz tudo no runner macOS:
 1. Suba o projeto num repo do GitHub.
 2. Tenha o `.ipa` **decifrado da sua cópia** (FairPlay não roda re-assinado;
    SideStore também não decifra).
-3. Publique o IPA num release do repo (link direto) ou configure o secret
-   `IPA_URL`; o workflow também aceita `input/game.ipa` versionado à força.
-4. Actions → **build-ipa** → *Run workflow* → cole a URL em `ipa_url`.
+3. Publique o IPA como asset de um release chamado **`ipa-assets`** (privado
+   serve — o workflow baixa com o `GITHUB_TOKEN`), configure o secret
+   `IPA_URL`, ou versionе `input/game.ipa` à força.
+4. Actions → **build-ipa** → *Run workflow* (ou só `push` em `main`).
 5. Baixe o artifact `OxideCheat-ipa` (contém `dist/OxideCheat.ipa`).
 
 Sem IPA no passo 3, o workflow ainda entrega `OxideCheat-dylib` para injeção

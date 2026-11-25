@@ -84,12 +84,18 @@ jobs:
 
       - name: fetch ipa
         id: ipa
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           if [ -n "${IPA_URL:-}" ]; then
             curl -L --fail --retry 3 -o input.ipa "$IPA_URL"
           elif [ -f input/game.ipa ]; then
             cp input/game.ipa input.ipa
+          elif gh release view ipa-assets >/dev/null 2>&1; then
+            gh release download ipa-assets --pattern '*.ipa' --dir . --clobber
+            src="$(ls -1 ./*.ipa | head -n1)"
+            mv "$src" input.ipa
           else
             echo "no ipa -- dylib-only build"
             exit 0

@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 60
     env:
       IPA_URL: ${{ github.event.inputs.ipa_url || secrets.IPA_URL }}
@@ -30,28 +30,65 @@ jobs:
       - name: checkout
         uses: actions/checkout@v4
 
-      - name: toolchain (theos linux)
+      - name: deps (linux)
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y build-essential fakeroot rsync curl perl zip git \
             libxml2-utils libxml2-dev xz-utils
+
+      - name: deps (macos)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          brew install ldid xz || true
+
+      - name: toolchain (theos)
+        run: |
+          set -euo pipefail
           curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos -o /tmp/install-theos
-          # ubuntu 26.04 dropped the libxml2 metapackage; theos only needs the tools
-          perl -pi -e 's/ libxml2\b//g' /tmp/install-theos
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # ubuntu 26.04 dropped the libxml2 metapackage; theos only needs the tools
+            perl -pi -e 's/ libxml2\b//g' /tmp/install-theos
+          fi
           export CI=true
           bash /tmp/install-theos
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           ls "$HOME/theos/sdks" | grep -q sdk
 
-      - name: dobby (optional)
+      - name: dobby (macos)
+        if: runner.os == 'macOS'
+        run: |
+          set -uo pipefail
+          mkdir -p vendor/include vendor/lib
+          if git clone --depth 1 https://github.com/jmpews/Dobby.git vendor/dobby 2>/dev/null \
+             && cmake -S vendor/dobby -B vendor/dobby/build \
+                  -DCMAKE_SYSTEM_NAME=iOS \
+                  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                  -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+                  -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 \
+             && cmake --build vendor/dobby/build --config Release -j"$(sysctl -n hw.ncpu)" >/dev/null 2>&1; then
+            lib="$(find vendor/dobby/build -name 'libdobby*.a' | head -n1)"
+            if [ -n "$lib" ]; then
+              cp "$lib" vendor/lib/libdobby.a
+              cp vendor/dobby/include/dobby.h vendor/include/dobby.h
+              echo "DOBBY=1" >> "$GITHUB_ENV"
+            fi
+          fi
+          if [ ! -f vendor/lib/libdobby.a ]; then
+            echo "DOBBY=0" >> "$GITHUB_ENV"
+            echo "[i] dobby unavailable -- polling-only build"
+          fi
+
+      - name: dobby (linux)
+        if: runner.os == 'Linux'
         run: |
           set -uo pipefail
           THEOS_DIR="$HOME/theos"
           TC="$THEOS_DIR/toolchain/linux/iphone/bin"
           SDK="$(ls -d "$THEOS_DIR"/sdks/iPhoneOS*.sdk 2>/dev/null | sort -V | tail -n1)"
           mkdir -p vendor/include vendor/lib
-
           if [ -n "$SDK" ] && git clone --depth 1 https://github.com/jmpews/Dobby.git vendor/dobby 2>/dev/null; then
             if cmake -S vendor/dobby -B vendor/dobby/build \
                  -DCMAKE_SYSTEM_NAME=iOS \
@@ -74,7 +111,6 @@ jobs:
               fi
             fi
           fi
-
           if [ ! -f vendor/lib/libdobby.a ]; then
             echo "DOBBY=0" >> "$GITHUB_ENV"
             echo "[i] dobby unavailable -- polling-only build"
@@ -84,9 +120,16 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${DOBBY:-0}" != "1" ]; then
-            sed -i 's/ -DOCD_HAVE_DOBBY=1//; s/ -Lvendor\/lib -ldobby//' Makefile
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              sed -i '' 's/ -DOCD_HAVE_DOBBY=1//; s/ -Lvendor\/lib -ldobby//' Makefile
+            else
+              sed -i 's/ -DOCD_HAVE_DOBBY=1//; s/ -Lvendor\/lib -ldobby//' Makefile
+            fi
           fi
           bash scripts/build.sh
+          if command -v ldid >/dev/null 2>&1; then
+            ldid -S dist/OxideCheat.dylib || true
+          fi
 
       - name: upload dylib
         uses: actions/upload-artifact@v4

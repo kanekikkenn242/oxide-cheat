@@ -11,7 +11,8 @@ LIBRARY_NAME = OxideCheat
 OxideCheat_FILES = $(wildcard src/*.mm)
 OxideCheat_CFLAGS = -fobjc-arc -std=c++17 -Isrc -Ivendor/include \
                     -DOCD_HAVE_DOBBY=1 -Wno-unused-function -Wno-unused-variable
-OxideCheat_LDFLAGS = -Lvendor/lib -ldobby -undefined dynamic_lookup
+OxideCheat_LDFLAGS = -Lvendor/lib -ldobby -undefined dynamic_lookup \
+                      -Wl,-not_for_dyld_shared_cache
 OxideCheat_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics
 OxideCheat_INSTALL = /usr/lib
 

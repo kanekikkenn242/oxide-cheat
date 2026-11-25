@@ -49,7 +49,9 @@ Sem Dobby: remova `-DOCD_HAVE_DOBBY=1` e `-Lvendor/lib -ldobby` do `Makefile`.
 
 ## 2. build no GitHub Actions (sem Mac, sem jailbreak)
 
-O workflow `.github/workflows/build-ipa.yml` faz tudo no runner macOS:
+O workflow `.github/workflows/build-ipa.yml` roda em `ubuntu-latest` com o
+toolchain Linux do Theos (o runner macOS padrão do GitHub está bloqueado por
+plano, então Linux é o caminho).
 
 1. Suba o projeto num repo do GitHub.
 2. Tenha o `.ipa` **decifrado da sua cópia** (FairPlay não roda re-assinado;

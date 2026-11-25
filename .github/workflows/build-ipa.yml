@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ipa_url:
-        description: "URL do .ipa decifrado da sua cópia (deixe vazio para usar o secret IPA_URL)"
+        description: "URL do .ipa decifrado da sua cópia (vazio = só dylib)"
         required: false
         type: string
   push:
@@ -21,8 +21,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       IPA_URL: ${{ github.event.inputs.ipa_url || secrets.IPA_URL }}
 
@@ -30,50 +30,57 @@ jobs:
       - name: checkout
         uses: actions/checkout@v4
 
-      - name: toolchain (theos + ios sdk)
+      - name: toolchain (theos linux)
         run: |
           set -euo pipefail
-          brew install ldid xz >/dev/null 2>&1 || true
-          git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          curl -L --fail -o /tmp/sdks.tar.gz https://github.com/theos/sdks/archive/master.tar.gz
-          tar -xzf /tmp/sdks.tar.gz -C /tmp
-          mkdir -p "$HOME/theos/sdks"
-          cp -R /tmp/sdks-master/*.sdk "$HOME/theos/sdks/"
+          export CI=true
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          ls "$HOME/theos/sdks" | grep -q sdk
 
       - name: dobby (optional)
         run: |
           set -uo pipefail
+          THEOS_DIR="$HOME/theos"
+          TC="$THEOS_DIR/toolchain/linux/iphone/bin"
+          SDK="$(ls -d "$THEOS_DIR"/sdks/iPhoneOS*.sdk 2>/dev/null | sort -V | tail -n1)"
           mkdir -p vendor/include vendor/lib
-          if git clone --depth 1 https://github.com/jmpews/Dobby.git vendor/dobby 2>/dev/null \
-             && cmake -S vendor/dobby -B vendor/dobby/build \
-                  -DCMAKE_SYSTEM_NAME=iOS \
-                  -DCMAKE_OSX_ARCHITECTURES=arm64 \
-                  -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
-                  -DCMAKE_BUILD_TYPE=Release >/dev/null \
-             && cmake --build vendor/dobby/build --config Release -j 4 >/dev/null; then
-            lib="$(find vendor/dobby/build -name 'libdobby*.a' | head -n1)"
-            if [ -n "$lib" ]; then
-              cp "$lib" vendor/lib/libdobby.a
-              cp vendor/dobby/include/dobby.h vendor/include/dobby.h
-              echo "DOBBY=1" >> "$GITHUB_ENV"
+
+          if [ -n "$SDK" ] && git clone --depth 1 https://github.com/jmpews/Dobby.git vendor/dobby 2>/dev/null; then
+            if cmake -S vendor/dobby -B vendor/dobby/build \
+                 -DCMAKE_SYSTEM_NAME=iOS \
+                 -DCMAKE_SYSTEM_PROCESSOR=arm64 \
+                 -DCMAKE_C_COMPILER="$TC/clang" \
+                 -DCMAKE_CXX_COMPILER="$TC/clang++" \
+                 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+                 -DCMAKE_C_FLAGS="-target arm64-apple-ios14.0 -isysroot $SDK" \
+                 -DCMAKE_CXX_FLAGS="-target arm64-apple-ios14.0 -isysroot $SDK" \
+                 -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                 -DCMAKE_OSX_SYSROOT="$SDK" \
+                 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+                 -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 \
+               && cmake --build vendor/dobby/build --config Release -j"$(nproc)" >/dev/null 2>&1; then
+              lib="$(find vendor/dobby/build -name 'libdobby*.a' | head -n1)"
+              if [ -n "$lib" ]; then
+                cp "$lib" vendor/lib/libdobby.a
+                cp vendor/dobby/include/dobby.h vendor/include/dobby.h
+                echo "DOBBY=1" >> "$GITHUB_ENV"
+              fi
             fi
           fi
+
           if [ ! -f vendor/lib/libdobby.a ]; then
             echo "DOBBY=0" >> "$GITHUB_ENV"
-            echo "[i] dobby unavailable -- building polling-only variant"
+            echo "[i] dobby unavailable -- polling-only build"
           fi
 
       - name: build dylib
         run: |
           set -euo pipefail
           if [ "${DOBBY:-0}" != "1" ]; then
-            sed -i '' 's/ -DOCD_HAVE_DOBBY=1//; s/ -Lvendor\/lib -ldobby//' Makefile
+            sed -i 's/ -DOCD_HAVE_DOBBY=1//; s/ -Lvendor\/lib -ldobby//' Makefile
           fi
           bash scripts/build.sh
-          if command -v ldid >/dev/null 2>&1; then
-            ldid -S dist/OxideCheat.dylib || true
-          fi
 
       - name: upload dylib
         uses: actions/upload-artifact@v4

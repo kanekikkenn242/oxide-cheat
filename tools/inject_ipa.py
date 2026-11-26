@@ -2,13 +2,13 @@
 # language: Python 3, file: tools/inject_ipa.py
 # injects @executable_path/Frameworks/OxideCheat.dylib into a *decrypted* IPA
 # by appending one LC_LOAD_DYLIB inside the existing __TEXT padding.
-# signing is not done here -- Sideloadly/ESign/TrollFools re-sign afterwards.
+# The archive is copied entry-by-entry, so Windows MAX_PATH limits and huge
+# payloads (hundreds of MB) are handled without extracting to disk.
 import argparse
 import plistlib
 import shutil
 import struct
 import sys
-import tempfile
 import zipfile
 from pathlib import Path
 
@@ -65,16 +65,18 @@ def already_loaded(data: bytes, ncmds: int, sizeofcmds: int) -> bool:
     return False
 
 
-def inject(binary: Path, dry_run: bool) -> None:
-    data = bytearray(binary.read_bytes())
+def inject(data: bytes, label: str, dry_run: bool):
+    data = bytearray(data)
+    if len(data) < 32:
+        raise ValueError(f"{label}: too small to be a Mach-O")
     magic = struct.unpack_from("<I", data, 0)[0]
     if magic != MH_MAGIC_64:
-        raise ValueError(f"{binary.name}: not a 64-bit thin Mach-O (magic {magic:#x})")
+        raise ValueError(f"{label}: not a 64-bit thin Mach-O (magic {magic:#x})")
 
     ncmds, sizeofcmds = struct.unpack_from("<II", data, 16)
     if already_loaded(data, ncmds, sizeofcmds):
-        print(f"[=] {binary.name}: OxideCheat already loaded, skipping")
-        return
+        print(f"[=] {label}: OxideCheat already loaded, skipping")
+        return None
 
     name = DYLIB_NAME.encode() + b"\0"
     lc = bytearray(24 + len(name))
@@ -91,35 +93,19 @@ def inject(binary: Path, dry_run: bool) -> None:
     first = first_section_offset(data, ncmds, sizeofcmds)
     if first <= 0 or end + len(lc) > first:
         raise ValueError(
-            f"{binary.name}: no room after load commands "
+            f"{label}: no room after load commands "
             f"(cmds end {end:#x}, first section {first:#x}, need {len(lc):#x}).\n"
-            "    use Sideloadly's tweak-injection box or TrollFools instead of this script."
+            "    use Sideloadly's tweak-injection box instead of this script."
         )
 
     if dry_run:
-        print(f"[i] {binary.name}: room {first - end} bytes, LC needs {len(lc)} -- OK")
-        return
+        print(f"[i] {label}: room {first - end} bytes, LC needs {len(lc)} -- OK")
+        return None
 
     data[end:end + len(lc)] = lc
     struct.pack_into("<II", data, 16, ncmds + 1, sizeofcmds + len(lc))
-    binary.write_bytes(bytes(data))
-    print(f"[+] {binary.name}: LC_LOAD_DYLIB added ({len(lc)} bytes at {end:#x})")
-
-
-def bundle_dylib(app: Path, dylib: Path) -> None:
-    fw = app / "Frameworks"
-    fw.mkdir(exist_ok=True)
-    shutil.copy2(dylib, fw / "OxideCheat.dylib")
-    print(f"[+] bundled {fw / 'OxideCheat.dylib'}")
-
-
-def zip_dir(root: Path, out: Path) -> None:
-    if out.exists():
-        out.unlink()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        for p in root.rglob("*"):
-            if p.is_file():
-                z.write(p, p.relative_to(root).as_posix())
+    print(f"[+] {label}: LC_LOAD_DYLIB added ({len(lc)} bytes at {end:#x})")
+    return bytes(data)
 
 
 def main() -> int:
@@ -136,43 +122,47 @@ def main() -> int:
 
     out = args.out or args.ipa.with_name(args.ipa.stem + "-oxide.ipa")
 
-    with tempfile.TemporaryDirectory(prefix="oxide_ipa_") as tmp:
-        root = Path(tmp)
-        with zipfile.ZipFile(args.ipa) as z:
-            z.extractall(root)
-            for info in z.infolist():
-                if info.is_dir():
-                    (root / info.filename).mkdir(parents=True, exist_ok=True)
-
-        payload = root / "Payload"
-        apps = [p for p in payload.glob("*.app") if p.is_dir()] if payload.is_dir() else []
-        if len(apps) != 1:
-            print(f"[!] expected one .app under Payload, found {len(apps)}")
+    with zipfile.ZipFile(args.ipa) as zin:
+        infos = zin.infolist()
+        plist = [i for i in infos if i.filename.startswith("Payload/")
+                 and i.filename.count("/") == 2
+                 and i.filename.endswith(".app/Info.plist")]
+        if len(plist) != 1:
+            print(f"[!] expected one .app under Payload, found {len(plist)}")
             return 1
-        app = apps[0]
-
-        info_plist = app / "Info.plist"
-        with open(info_plist, "rb") as f:
-            exe_name = plistlib.load(f).get("CFBundleExecutable")
+        exe_name = plistlib.loads(zin.read(plist[0])).get("CFBundleExecutable")
         if not exe_name:
             print("[!] CFBundleExecutable missing from Info.plist")
             return 1
-
-        binary = app / exe_name
-        if not binary.is_file():
-            print(f"[!] executable {binary} missing")
+        binary_path = plist[0].filename.rsplit("/", 1)[0] + "/" + exe_name
+        if binary_path not in zin.namelist():
+            print(f"[!] executable {binary_path} missing")
             return 1
 
-        inject(binary, args.dry_run)
+        binary = zin.read(binary_path)
+        patched = inject(binary, binary_path, args.dry_run)
         if args.dry_run:
             print("[i] dry run complete -- nothing written")
             return 0
 
-        bundle_dylib(app, args.dylib)
-        zip_dir(root, out)
+        if out.exists():
+            out.unlink()
+        with zipfile.ZipFile(out, "w") as zout:
+            for info in infos:
+                data = zin.read(info.filename)
+                if info.filename == binary_path:
+                    data = patched
+                zi = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+                zi.compress_type = info.compress_type
+                zi.external_attr = info.external_attr
+                zi.internal_attr = info.internal_attr
+                zi.create_system = info.create_system
+                zout.writestr(zi, data)
+            fw = binary_path.rsplit("/", 1)[0] + "/Frameworks/OxideCheat.dylib"
+            zout.writestr(fw, args.dylib.read_bytes())
 
     print(f"[+] {out}")
-    print("    next: sign with Sideloadly (Apple ID) or ESign; TrollFools path skips signing entirely")
+    print("    next: sign with SideStore/AltStore on device")
     return 0
 
 

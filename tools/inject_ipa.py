@@ -105,6 +105,19 @@ def inject(data: bytes, label: str, dry_run: bool):
     data[end:end + len(lc)] = lc
     struct.pack_into("<II", data, 16, ncmds + 1, sizeofcmds + len(lc))
     print(f"[+] {label}: LC_LOAD_DYLIB added ({len(lc)} bytes at {end:#x})")
+
+    # Drop the old FairPlay/code signature: our load command changed the binary,
+    # so AltSign/ldid must build a fresh signature. A stale blob makes ldid
+    # assert "end >= size - 0x10" while re-signing on device.
+    for off, cmd, cmdsize in walk_load_commands(data, ncmds + 1, sizeofcmds + len(lc)):
+        if cmd == 0x1D:  # LC_CODE_SIGNATURE
+            sig_off, sig_size = struct.unpack_from("<II", data, off + 8)
+            if 0 < sig_off <= len(data):
+                if sig_off + sig_size == len(data):
+                    del data[sig_off:]
+                struct.pack_into("<II", data, off + 8, sig_off, 0)
+                print(f"[+] {label}: old code signature removed")
+            break
     return bytes(data)
 
 

@@ -63,7 +63,7 @@
     UIColor* box_color = [UIColor colorWithRed:0.88 green:0.95 blue:1.0 alpha:0.92];
     UIColor* line_color = [UIColor colorWithRed:0.88 green:0.95 blue:1.0 alpha:0.55];
 
-    for (const PlayerView& v : players::snapshot()) {
+    if (g_settings.esp_player) for (const PlayerView& v : players::snapshot()) {
         if (!v.visible) continue;
 
         CGPoint head = [self to_points:v.screen_head screen_w:sw screen_h:sh];
@@ -127,6 +127,41 @@
             CGPoint p = CGPointMake(CGRectGetMaxX(box) + 5.0, CGRectGetMinY(box) + 1.0);
             [label drawAtPoint:p withAttributes:text_attrs];
         }
+    }
+
+    // ---- chest + loot markers (FLUCK style: colored tag, box, distance)
+    for (const EntityView& e : entities::snapshot()) {
+        if (!e.visible) continue;
+        BOOL is_chest = (e.kind == ENTITY_CHEST);
+        if (is_chest && !g_settings.esp_chest) continue;
+        if (!is_chest && !g_settings.esp_loot) continue;
+
+        CGPoint p = [self to_points:e.screen screen_w:sw screen_h:sh];
+        UIColor* color = is_chest
+            ? [UIColor colorWithRed:1.00 green:0.62 blue:0.16 alpha:0.96]
+            : [UIColor colorWithRed:0.34 green:0.95 blue:0.55 alpha:0.96];
+        NSString* tag = is_chest ? @"CHEST" : @"LOOT";
+
+        CGContextSetStrokeColorWithColor(ctx, color.CGColor);
+        CGContextSetLineWidth(ctx, is_chest ? 1.8 : 1.4);
+        CGFloat r = is_chest ? 11.0 : 6.0;
+        CGContextStrokeRect(ctx, CGRectMake(p.x - r, p.y - r, r * 2.0, r * 2.0));
+        if (is_chest) {
+            CGContextSetFillColorWithColor(ctx, [color colorWithAlphaComponent:0.16].CGColor);
+            CGContextFillRect(ctx, CGRectMake(p.x - r, p.y - r, r * 2.0, r * 2.0));
+            CGContextSetFillColorWithColor(ctx, color.CGColor);
+            CGContextFillEllipseInRect(ctx, CGRectMake(p.x - 2.0, p.y - 2.0, 4.0, 4.0));
+        }
+
+        NSDictionary* marker_attrs = @{
+            NSFontAttributeName: [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightBold],
+            NSForegroundColorAttributeName: color,
+            NSShadowAttributeName: shadow
+        };
+        NSString* label = g_settings.esp_distance
+            ? [NSString stringWithFormat:@"%@ %.0fm", tag, e.distance]
+            : tag;
+        [label drawAtPoint:CGPointMake(p.x + r + 3.0, p.y - 7.0) withAttributes:marker_attrs];
     }
 }
 

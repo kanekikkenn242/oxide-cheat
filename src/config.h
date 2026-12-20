@@ -3,7 +3,7 @@
 // the decrypted Oxide binary. defaults are common Unity names.
 #pragma once
 
-#define OCD_VERSION "1.0.0"
+#define OCD_VERSION "1.1.0"
 
 // ---------------------------------------------------------------------------
 // player class -- first one found wins (scanned across every loaded image)
@@ -29,6 +29,23 @@
 // ---------------------------------------------------------------------------
 #define OCD_CAMERA_CLASS  "CameraController"
 #define OCD_CAMERA_METHOD "LateUpdate"
+
+// ---------------------------------------------------------------------------
+// chest + loot esp classes. first name that resolves to a Component wins; if
+// none does, the class scan matches the keywords below (chest/crate/airdrop,
+// loot/pickup/drop). run DUMP in the menu to see the real names in the game.
+// ---------------------------------------------------------------------------
+#define OCD_CHEST_CLASS       "Chest"
+#define OCD_CHEST_CLASS_ALT_1 "LootChest"
+#define OCD_CHEST_CLASS_ALT_2 "SupplyChest"
+#define OCD_CHEST_CLASS_ALT_3 "Airdrop"
+#define OCD_LOOT_CLASS        "LootItem"
+#define OCD_LOOT_CLASS_ALT_1  "PickupItem"
+#define OCD_LOOT_CLASS_ALT_2  "WorldItem"
+#define OCD_LOOT_CLASS_ALT_3  "ItemPickup"
+
+// loot/chest markers are hidden past this distance (metres)
+#define OCD_ENTITY_MAX_DIST 120.0f
 
 // FieldInfo::offset fallback when il2cpp_field_get_offset is not exported.
 // FieldInfo = { type*, name*, parent*, int32 offset, uint32 token } -> 0x18

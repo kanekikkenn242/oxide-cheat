@@ -9,10 +9,11 @@
 #include <math.h>
 
 typedef NS_ENUM(NSInteger, OCDTag) {
-    SW_ESP_BOX = 100, SW_ESP_LINE, SW_ESP_DIST, SW_ESP_HP,
-    SW_AIMBOT,
-    SW_FREECAM,
-    SL_FOV = 200, SL_SMOOTH, SL_SPEED,
+    SW_ESP_PLAYER = 110, SW_ESP_BOX = 100, SW_ESP_LINE, SW_ESP_DIST, SW_ESP_HP,
+    SW_ESP_CHEST = 111, SW_ESP_LOOT = 112,
+    SW_AIMBOT = 120,
+    SW_FREECAM = 130,
+    SL_FOV = 200, SL_SMOOTH, SL_SPEED, SL_ENTITY_DIST,
     BT_DUMP = 300, BT_RESET
 };
 
@@ -36,6 +37,7 @@ typedef NS_ENUM(NSInteger, OCDTag) {
 @property (nonatomic, strong) UILabel*         fov_label;
 @property (nonatomic, strong) UILabel*         smooth_label;
 @property (nonatomic, strong) UILabel*         speed_label;
+@property (nonatomic, strong) UILabel*         entity_label;
 + (instancetype)shared;
 - (void)install;
 - (void)tick:(CADisplayLink*)link;
@@ -239,7 +241,7 @@ typedef NS_ENUM(NSInteger, OCDTag) {
 - (void)build_panel {
     CGFloat width = 300.0;
     CGFloat max_h = UIScreen.mainScreen.bounds.size.height - 120.0;
-    CGFloat height = fmin(max_h, 620.0);
+    CGFloat height = fmin(max_h, 720.0);
 
     UIView* panel = [UIView new];
     panel.frame = CGRectMake((UIScreen.mainScreen.bounds.size.width - width) * 0.5,
@@ -271,20 +273,29 @@ typedef NS_ENUM(NSInteger, OCDTag) {
     ]];
 
     UILabel* title = [UILabel new];
-    title.text = [NSString stringWithFormat:@"OXIDE  //  v%s", OCD_VERSION];
+    title.text = [NSString stringWithFormat:@"FLUCK  //  OXIDE  v%s", OCD_VERSION];
     title.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightBold];
     title.textColor = [UIColor colorWithWhite:0.95 alpha:1.0];
     [stack addArrangedSubview:title];
 
-    [stack addArrangedSubview:[self section:@"ESP"]];
+    [stack addArrangedSubview:[self section:@"ESP PLAYER"]];
+    [stack addArrangedSubview:[self switch_row:@"ESP PLAYER" tag:SW_ESP_PLAYER on:g_settings.esp_player]];
     [stack addArrangedSubview:[self switch_row:@"Boxes" tag:SW_ESP_BOX on:g_settings.esp_box]];
     [stack addArrangedSubview:[self switch_row:@"Snaplines" tag:SW_ESP_LINE on:g_settings.esp_line]];
     [stack addArrangedSubview:[self switch_row:@"Distance" tag:SW_ESP_DIST on:g_settings.esp_distance]];
     [stack addArrangedSubview:[self switch_row:@"Health bar" tag:SW_ESP_HP on:g_settings.esp_health]];
 
-    [stack addArrangedSubview:[self section:@"AIMBOT"]];
-    [stack addArrangedSubview:[self switch_row:@"Camera lock" tag:SW_AIMBOT on:g_settings.aimbot]];
-    [stack addArrangedSubview:[self slider_row:@"FOV" tag:SL_FOV min:30 max:400
+    [stack addArrangedSubview:[self section:@"ESP CHEST"]];
+    [stack addArrangedSubview:[self switch_row:@"ESP CHEST" tag:SW_ESP_CHEST on:g_settings.esp_chest]];
+
+    [stack addArrangedSubview:[self section:@"ESP LOOT"]];
+    [stack addArrangedSubview:[self switch_row:@"ESP LOOT" tag:SW_ESP_LOOT on:g_settings.esp_loot]];
+    [stack addArrangedSubview:[self slider_row:@"Range" tag:SL_ENTITY_DIST min:20 max:300
+                                        value:g_settings.entity_dist label:&_entity_label decimals:NO]];
+
+    [stack addArrangedSubview:[self section:@"AIMBOT / AIM FOV"]];
+    [stack addArrangedSubview:[self switch_row:@"Aimbot" tag:SW_AIMBOT on:g_settings.aimbot]];
+    [stack addArrangedSubview:[self slider_row:@"Aim FOV" tag:SL_FOV min:30 max:400
                                         value:g_settings.aim_fov label:&_fov_label decimals:NO]];
     [stack addArrangedSubview:[self slider_row:@"Smoothing" tag:SL_SMOOTH min:1 max:20
                                         value:g_settings.aim_smooth label:&_smooth_label decimals:NO]];
@@ -299,7 +310,7 @@ typedef NS_ENUM(NSInteger, OCDTag) {
     [stack addArrangedSubview:[self text_button:@"RESET SETTINGS" tag:BT_RESET]];
 
     UILabel* hint = [UILabel new];
-    hint.text = @"class names come from config.h -- dump first, edit, rebuild";
+    hint.text = @"chest/loot class names come from config.h -- dump first, edit, rebuild";
     hint.font = [UIFont systemFontOfSize:10 weight:UIFontWeightRegular];
     hint.textColor = [UIColor colorWithWhite:0.45 alpha:1.0];
     hint.numberOfLines = 2;
@@ -311,6 +322,9 @@ typedef NS_ENUM(NSInteger, OCDTag) {
 
 - (void)on_switch:(UISwitch*)sw {
     switch (sw.tag) {
+        case SW_ESP_PLAYER:     g_settings.esp_player = sw.on; break;
+        case SW_ESP_CHEST:      g_settings.esp_chest = sw.on; break;
+        case SW_ESP_LOOT:       g_settings.esp_loot = sw.on; break;
         case SW_ESP_BOX:        g_settings.esp_box = sw.on; break;
         case SW_ESP_LINE:       g_settings.esp_line = sw.on; break;
         case SW_ESP_DIST:       g_settings.esp_distance = sw.on; break;
@@ -341,6 +355,10 @@ typedef NS_ENUM(NSInteger, OCDTag) {
         case SL_SPEED:
             g_settings.freecam_speed = s.value;
             self.speed_label.text = [NSString stringWithFormat:@"%.1f", s.value];
+            break;
+        case SL_ENTITY_DIST:
+            g_settings.entity_dist = s.value;
+            self.entity_label.text = [NSString stringWithFormat:@"%.0f", s.value];
             break;
         default: break;
     }
@@ -378,6 +396,7 @@ typedef NS_ENUM(NSInteger, OCDTag) {
     if (dt > 0.10f) dt = 0.10f;
 
     players::update();
+    entities::update();
     aimbot::update(dt);
     if (freecam::enabled()) freecam::tick(dt);
 

@@ -16,7 +16,9 @@ void ocd_dump_classes() {
         return;
     }
 
-    static const char* needles[] = { "Player", "Character", "Pawn", "Survivor", "Entity", "Camera" };
+    static const char* needles[] = { "Player", "Character", "Pawn", "Survivor", "Entity", "Camera",
+                                     "Chest", "Crate", "Airdrop", "Supply", "Loot", "Pickup",
+                                     "Drop", "Item", "Box" };
 
     std::string out = "===== OCD class dump =====\n";
     std::vector<std::string> candidates;
@@ -32,6 +34,8 @@ void ocd_dump_classes() {
 
     out += "candidates:\n";
     for (const auto& c : candidates) out += "  " + c + "\n";
+    out += "\nentity esp own class search: chest keywords (chest/crate/airdrop/supplybox), "
+           "loot keywords (loot/pickup/droppeditem/worlditem/dropitem)\n";
 
     static const char* player_names[] = { OCD_PLAYER_CLASS, OCD_PLAYER_CLASS_ALT_1,
                                           OCD_PLAYER_CLASS_ALT_2, OCD_PLAYER_CLASS_ALT_3 };

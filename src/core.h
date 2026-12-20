@@ -18,11 +18,16 @@ inline float length(Vector3 a) { return sqrtf(dot(a, a)); }
 inline Vector3 normalize(Vector3 a) { float l = length(a); return l > 1e-6f ? a * (1.0f / l) : v3(0, 0, 0); }
 
 struct Settings {
+    bool  esp_player     = true;
     bool  esp_box        = true;
     bool  esp_line       = true;
     bool  esp_distance   = true;
     bool  esp_health     = true;
     bool  esp_visible_only = false;
+
+    bool  esp_chest      = true;
+    bool  esp_loot       = true;
+    float entity_dist    = 120.0f;
 
     bool  aimbot         = false;
     float aim_fov        = 140.0f;   // radius in screen points
@@ -46,6 +51,17 @@ struct PlayerView {
     float     health_frac = 1.0f;
 };
 
+enum EntityKind { ENTITY_CHEST = 1, ENTITY_LOOT = 2 };
+
+struct EntityView {
+    void*     obj = nullptr;
+    int       kind = ENTITY_LOOT;
+    Vector3   world;
+    Vector3   screen;        // unity screen pixels (origin bottom-left)
+    bool      visible = false;
+    float     distance = 0.0f;
+};
+
 namespace ocd {
     void settings_load();
     void settings_save();
@@ -54,6 +70,12 @@ namespace ocd {
 namespace players {
     void update();                                              // rescans + rebuilds the snapshot
     const std::vector<PlayerView>& snapshot();
+    void request_rescan();
+}
+
+namespace entities {
+    void update();                                              // rescans + rebuilds chest/loot markers
+    const std::vector<EntityView>& snapshot();
     void request_rescan();
 }
 
